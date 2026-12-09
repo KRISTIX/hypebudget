@@ -692,6 +692,9 @@ CREATE TABLE IF NOT EXISTS feature_flags (key TEXT PRIMARY KEY, enabled INTEGER 
 CREATE TABLE IF NOT EXISTS coach_usage (user_id TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day));
 CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, actor_id TEXT, action TEXT NOT NULL, details TEXT, created_at TEXT NOT NULL);
 `);
+try {
+	db.exec("ALTER TABLE tiktok_submissions ADD COLUMN video_meta TEXT");
+} catch {}
 const insP = db.prepare(`INSERT OR IGNORE INTO product_catalog (id, product_type, name, description, price_minor_units, currency, credit_quantity, billing_interval) VALUES (?,?,?,?,?,?,?,?)`);
 for (const p of PRODUCTS) insP.run(p.id, p.type, p.name, p.description, p.price, "EUR", p.credits, p.interval ?? null);
 const insA = db.prepare(`INSERT OR IGNORE INTO analysis_definitions (id, name, analysis_type, description, credit_cost, supported_asset_types, learning_objectives, skill_tags) VALUES (?,?,?,?,?,?,?,?)`);
@@ -1085,6 +1088,78 @@ function billingView(user) {
 	};
 }
 const transactions = (userId) => all("SELECT * FROM credit_transactions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 200", userId);
+// server/tiktok.ts
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const okHost = (h) => /(^|\.)tiktok\.com$/i.test(h) || /(^|\.)tiktokcdn(-[a-z]+)?\.com$/i.test(h) || /(^|\.)tiktokv\.com$/i.test(h);
+async function get(url, ms = 8e3) {
+	const r = await fetch(url, {
+		headers: {
+			"user-agent": UA,
+			referer: "https://www.tiktok.com/",
+			"accept-language": "en-US,en;q=0.9"
+		},
+		signal: AbortSignal.timeout(ms)
+	});
+	if (!okHost(new URL(r.url).hostname)) throw new Error("Unexpected redirect");
+	if (!r.ok) throw new Error(`HTTP ${r.status}`);
+	return r;
+}
+/** WebVTT -> plain text, dropping timestamps and repeated lines. */
+function vttToText(vtt) {
+	const out = [];
+	for (const raw of vtt.split(/\r?\n/)) {
+		const l = raw.replace(/<[^>]+>/g, "").trim();
+		if (!l || l === "WEBVTT" || /-->/.test(l) || /^\d+$/.test(l) || /^(NOTE|Kind:|Language:)/.test(l)) continue;
+		if (out[out.length - 1] !== l) out.push(l);
+	}
+	return out.join(" ").replace(/\s+/g, " ").trim();
+}
+async function readTikTok(url) {
+	try {
+		const m = (await (await get(url)).text()).match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+		const it = m && JSON.parse(m[1])?.__DEFAULT_SCOPE__?.["webapp.video-detail"]?.itemInfo?.itemStruct;
+		if (it?.id) {
+			const caps = [...it.video?.claInfo?.captionInfos ?? [], ...(it.video?.subtitleInfos ?? []).map((s) => ({
+				url: s.Url,
+				language: s.LanguageCodeName
+			}))].filter((c) => c?.url);
+			const pick = caps.find((c) => /^(lit|lt)/i.test(c.language)) ?? caps.find((c) => /^en/i.test(c.language)) ?? caps[0];
+			let transcript = null;
+			if (pick && okHost(new URL(pick.url).hostname)) try {
+				transcript = vttToText(await (await get(pick.url)).text()).slice(0, 8e3) || null;
+			} catch {}
+			return {
+				caption: it.desc ? String(it.desc).slice(0, 2e3) : null,
+				creator: it.author?.uniqueId ? "@" + it.author.uniqueId : null,
+				transcript,
+				transcriptLang: transcript ? pick.language : null,
+				durationSec: it.video?.duration ?? null,
+				cover: it.video?.cover ?? null,
+				stats: it.stats ? {
+					plays: Number(it.stats.playCount) || 0,
+					likes: Number(it.stats.diggCount) || 0,
+					comments: Number(it.stats.commentCount) || 0,
+					shares: Number(it.stats.shareCount) || 0
+				} : null,
+				hashtags: (String(it.desc ?? "").match(/#[\p{L}\p{N}_]+/gu) ?? []).slice(0, 15)
+			};
+		}
+	} catch {}
+	try {
+		const o = await (await get(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`, 5e3)).json();
+		if (o?.title || o?.author_name) return {
+			caption: o.title ? String(o.title).slice(0, 2e3) : null,
+			creator: o.author_name ? "@" + String(o.author_name).replace(/^@/, "") : null,
+			transcript: null,
+			transcriptLang: null,
+			durationSec: null,
+			stats: null,
+			hashtags: [],
+			cover: o.thumbnail_url ?? null
+		};
+	} catch {}
+	return null;
+}
 // server/content/textAnalysis.ts
 const RX = {
 	forecast: /(\b\d+(\.\d+)?\s?(%|x\b|times\b))|\b(double|triple|10x|50x|100x|to the moon|moon|skyrocket|explode|go(ing)? up|will (rise|grow|hit|reach|pump)|price target|next (big|major))\b/i,
@@ -36560,19 +36635,23 @@ async function createSubmission(user, b) {
 				throw new HttpError(400, "That does not look like a valid link. Paste the full TikTok URL (https://www.tiktok.com/...).");
 			}
 			if (u.protocol !== "https:" || !/(^|\.)tiktok\.com$/i.test(u.hostname)) throw new HttpError(400, "Only TikTok links (tiktok.com) are supported. You can also paste a transcript or type the claim.");
-			let o = null;
-			if (flag("tiktok_oembed")) try {
-				const r = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(u.toString())}`, { signal: AbortSignal.timeout(5e3) });
-				if (r.ok) o = await r.json();
-			} catch {}
-			const caption = typeof o?.title === "string" ? o.title.slice(0, 2e3) : null;
+			const v = flag("tiktok_oembed") ? await readTikTok(u.toString()) : null;
+			const text = [v?.transcript, v?.caption].filter(Boolean).join("\n");
 			ins({
 				url: u.toString(),
-				caption,
-				creator: o?.author_name ? "@" + String(o.author_name).replace(/^@/, "").slice(0, 60) : null,
-				status: caption ? "caption_retrieved" : "unavailable",
-				text: caption && caption.length > 20 ? caption : null
+				caption: v?.caption ?? null,
+				creator: v?.creator ?? null,
+				extracted: v?.transcript ?? null,
+				status: v?.transcript ? "transcript_retrieved" : v?.caption ? "caption_retrieved" : "unavailable",
+				text: text.length > 20 ? text : null
 			});
+			if (v) run("UPDATE tiktok_submissions SET video_meta = ? WHERE id = ?", JSON.stringify({
+				stats: v.stats,
+				durationSec: v.durationSec,
+				hashtags: v.hashtags,
+				transcriptLang: v.transcriptLang,
+				cover: v.cover
+			}), id);
 			break;
 		}
 		case "transcript":
@@ -36643,6 +36722,7 @@ function submissionView(user, id) {
 		accessStatus: s.content_access_status,
 		providedText: s.submitted_transcript,
 		extractedText: s.extracted_transcript,
+		video: J(s.video_meta),
 		isDemo: !!s.is_demo,
 		preliminary: J(s.preliminary),
 		needsText: !s.preliminary,

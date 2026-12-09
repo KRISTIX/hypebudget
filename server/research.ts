@@ -1,4 +1,5 @@
 // TikTok submissions, research cases, the analysis pipeline and report assembly.
+import { readTikTok } from './tiktok.ts';
 import { one, all, run, uid, iso, tx, nowFor, notify, flag, J } from './db.ts';
 import { HttpError, reserve, spendReservations, settleReservations, walletView } from './credits.ts';
 import { ANALYSES, BUNDLE_MODULES, DIMENSIONS, DIMENSION_LABELS, analysisById } from './content/catalog.ts';
@@ -30,16 +31,12 @@ export async function createSubmission(user: any, b: any) {
       let u: URL;
       try { u = new URL(String(b.url || '').trim()); } catch { throw new HttpError(400, 'That does not look like a valid link. Paste the full TikTok URL (https://www.tiktok.com/...).'); }
       if (u.protocol !== 'https:' || !/(^|\.)tiktok\.com$/i.test(u.hostname)) throw new HttpError(400, 'Only TikTok links (tiktok.com) are supported. You can also paste a transcript or type the claim.');
-      // Only the fixed TikTok oEmbed endpoint is ever contacted (no arbitrary URL fetching => no SSRF).
-      let o: any = null;
-      if (flag('tiktok_oembed')) {
-        try {
-          const r = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(u.toString())}`, { signal: AbortSignal.timeout(5000) });
-          if (r.ok) o = await r.json();
-        } catch { /* fall through to manual input */ }
-      }
-      const caption = typeof o?.title === 'string' ? o.title.slice(0, 2000) : null;
-      ins({ url: u.toString(), caption, creator: o?.author_name ? '@' + String(o.author_name).replace(/^@/, '').slice(0, 60) : null, status: caption ? 'caption_retrieved' : 'unavailable', text: caption && caption.length > 20 ? caption : null });
+      // Only TikTok's own hosts are ever contacted (no arbitrary URL fetching => no SSRF).
+      const v = flag('tiktok_oembed') ? await readTikTok(u.toString()) : null;
+      const text = [v?.transcript, v?.caption].filter(Boolean).join('\n');
+      ins({ url: u.toString(), caption: v?.caption ?? null, creator: v?.creator ?? null, extracted: v?.transcript ?? null,
+        status: v?.transcript ? 'transcript_retrieved' : v?.caption ? 'caption_retrieved' : 'unavailable', text: text.length > 20 ? text : null });
+      if (v) run('UPDATE tiktok_submissions SET video_meta = ? WHERE id = ?', JSON.stringify({ stats: v.stats, durationSec: v.durationSec, hashtags: v.hashtags, transcriptLang: v.transcriptLang, cover: v.cover }), id);
       break;
     }
     case 'transcript': case 'claim': {
@@ -86,7 +83,7 @@ export function submissionView(user: any, id: string) {
   const caseRow = one('SELECT id FROM research_cases WHERE submission_id = ?', id);
   return {
     id: s.id, type: s.source_type, url: s.source_url, caption: s.caption, creator: s.creator_name, accessStatus: s.content_access_status,
-    providedText: s.submitted_transcript, extractedText: s.extracted_transcript, isDemo: !!s.is_demo, preliminary: J(s.preliminary),
+    providedText: s.submitted_transcript, extractedText: s.extracted_transcript, video: J(s.video_meta), isDemo: !!s.is_demo, preliminary: J(s.preliminary),
     needsText: !s.preliminary, sample: sample ? { id: sample.id, creatorNote: sample.creatorNote, views: sample.views, likes: sample.likes, posted: sample.posted } : null,
     asset: asset ? { id: asset.id, name: asset.asset_name, ticker: asset.ticker, type: asset.asset_type, isDemo: !!asset.is_demo } : null,
     caseId: caseRow?.id ?? null, aiConfigured: aiEnabled(),

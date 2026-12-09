@@ -107,7 +107,7 @@ export function SubmissionPage() {
   const addText = async () => { setBusy(true); setErr(null); try { setData(await post(`/submissions/${id}/transcript`, { text })); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const confirm = async () => { setBusy(true); setErr(null); try { const r = await post(`/submissions/${id}/confirm`, asset); nav(`/app/cases/${r.caseId}/research`); } catch (e) { setErr(e); setBusy(false); } };
   const status: Record<string, [string, string]> = {
-    demo: ['Demo TikTok (fictional)', 'warn'], caption_retrieved: ['Caption retrieved from TikTok', 'teal'], unavailable: ['Content not available automatically', 'warn'],
+    demo: ['Demo TikTok (fictional)', 'warn'], caption_retrieved: ['Caption retrieved from TikTok', 'teal'], transcript_retrieved: ['Spoken words read from the video (TikTok captions)', 'pos'], unavailable: ['Content not available automatically', 'warn'],
     user_provided: ['Text you provided', 'teal'], ai_extracted: ['Text read from your screenshot (AI) — please check it', 'edu'],
   };
   return (
@@ -118,14 +118,16 @@ export function SubmissionPage() {
           <div className="flex justify-between items-start gap-2"><Label>Original content</Label><Badge tone={status[s.accessStatus]?.[1]}>{status[s.accessStatus]?.[0] ?? s.accessStatus}</Badge></div>
           <div className="rounded-2xl bg-gradient-to-b from-elev to-bg2 border border-line p-4">
             <div className="flex items-center gap-2 mb-3"><div className="size-9 rounded-full bg-edu/30 grid place-items-center text-xs font-bold">{(s.creator || '?').replace('@', '').slice(0, 2).toUpperCase()}</div>
-              <div><div className="text-sm font-semibold">{s.creator || 'Unknown creator'}</div>{s.sample && <div className="text-[11px] text-mute">{s.sample.creatorNote} · {s.sample.views} views · {s.sample.posted}</div>}</div></div>
+              <div><div className="text-sm font-semibold">{s.creator || 'Unknown creator'}</div>{s.sample && <div className="text-[11px] text-mute">{s.sample.creatorNote} · {s.sample.views} views · {s.sample.posted}</div>}
+                {s.video?.stats && <div className="text-[11px] text-mute">{s.video.stats.plays.toLocaleString()} views · {s.video.stats.likes.toLocaleString()} likes · {s.video.stats.shares.toLocaleString()} shares{s.video.durationSec ? ` · ${s.video.durationSec}s` : ''}</div>}</div></div>
             {s.caption && <p className="text-sm text-ink2 mb-2">{s.caption}</p>}
-            {(s.providedText || s.extractedText) && <p className="text-sm leading-relaxed">“{s.providedText || s.extractedText}”</p>}
+            {(s.providedText || s.extractedText) && <>{s.accessStatus === 'transcript_retrieved' && <div className="text-[11px] text-mute mb-1">What is said in the video{s.video?.transcriptLang ? ` (${s.video.transcriptLang})` : ''}:</div>}<p className="text-sm leading-relaxed max-h-60 overflow-y-auto">“{s.providedText || s.extractedText}”</p></>}
+            {s.video?.stats && <p className="text-[11px] text-mute mt-2">Popularity is not evidence: views and likes say nothing about whether the claim is true.</p>}
             {s.url && <a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="text-xs text-teal hover:underline break-all mt-2 block">{s.url}</a>}
           </div>
           {s.isDemo && <DemoTag>Fictional demonstration TikTok</DemoTag>}
           {s.needsText && <div className="space-y-2">
-            <p className="text-sm text-ink2">{s.type === 'url' ? 'TikTok only shares a video’s caption, not what is said in it.' : s.type === 'video' ? 'Video files are not transcribed in this build.' : 'We could not read text from this screenshot.'} Paste the transcript or type the main claim to continue.</p>
+            <p className="text-sm text-ink2">{s.type === 'url' ? 'We could not read what is said in this video (it may have no captions, or TikTok blocked the request).' : s.type === 'video' ? 'Video files are not transcribed in this build.' : 'We could not read text from this screenshot.'} Paste the transcript or type the main claim to continue.</p>
             <textarea rows={4} value={text} onChange={e => setText(e.target.value)} className={inputCls} placeholder="What does the creator say?" aria-label="Transcript" />
             <Button onClick={addText} loading={busy} disabled={text.trim().length < 15}>Run the free check</Button>
             <ErrorBox error={err} />

@@ -158,6 +158,7 @@ CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, actor_id TEXT, action
 `);
 
 // Seed the central product catalog once; admins edit prices in the DB afterwards (never hardcoded in the UI).
+try { db.exec('ALTER TABLE tiktok_submissions ADD COLUMN video_meta TEXT'); } catch { /* already added */ }
 const insP = db.prepare(`INSERT OR IGNORE INTO product_catalog (id, product_type, name, description, price_minor_units, currency, credit_quantity, billing_interval) VALUES (?,?,?,?,?,?,?,?)`);
 for (const p of PRODUCTS) insP.run(p.id, p.type, p.name, p.description, p.price, 'EUR', p.credits, p.interval ?? null);
 const insA = db.prepare(`INSERT OR IGNORE INTO analysis_definitions (id, name, analysis_type, description, credit_cost, supported_asset_types, learning_objectives, skill_tags) VALUES (?,?,?,?,?,?,?,?)`);
