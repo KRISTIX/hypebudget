@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+/* Colour tokens from the brand palette. Components use the semantic names (bg-card, text-ink2, text-gold ...). */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg2: var(--bg2);
+  --color-side: var(--side);
+  --color-card: var(--card);
+  --color-elev: var(--elev);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink2: var(--ink2);
+  --color-mute: var(--mute);
+  --color-lime: var(--lime);
+  --color-limeink: var(--limeink);
+  --color-teal: var(--teal);
+  --color-pos: var(--pos);
+  --color-warn: var(--warn);
+  --color-neg: var(--neg);
+  --color-edu: var(--edu);
+  --color-gold: var(--gold);
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: Manrope, Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #080B10; --bg2: #10141C; --side: #0C1017; --card: #151B24; --elev: #1B2330; --line: #293242;
+  --ink: #F7F9FC; --ink2: #A0A9B8; --mute: #657185;
+  --lime: #B9F568; --limeink: #B9F568; --teal: #38D9C5; --pos: #35C98A; --warn: #F4B942; --neg: #F16C75; --edu: #8B83FF; --gold: #F2C866;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #F5F7FA; --bg2: #EDF1F6; --side: #FFFFFF; --card: #FFFFFF; --elev: #F2F5F9; --line: #DCE2EA;
+  --ink: #0E141C; --ink2: #4A5566; --mute: #6B7685;
+  --lime: #B9F568; --limeink: #3F7A06; --teal: #0E8F80; --pos: #138A5A; --warn: #A86B00; --neg: #CF3443; --edu: #5A50E6; --gold: #9A6C00;
+}
+
+html, body, #root { min-height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; line-height: 1.55; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+.tabular, .num { font-variant-numeric: tabular-nums; }
+::selection { background: color-mix(in oklab, var(--lime) 35%, transparent); }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 6px; }
+
+/* subtle entrance animation; disabled for users who prefer reduced motion */
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+@keyframes pulse-dot { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+.rise { animation: rise .35s ease-out both; }
+.skeleton { background: linear-gradient(90deg, var(--elev) 0%, var(--card) 50%, var(--elev) 100%); background-size: 800px 100%; animation: shimmer 1.4s linear infinite; border-radius: 10px; }
+.pulse-dot { animation: pulse-dot 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
+
+input[type="range"] { accent-color: var(--lime); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--lime); }
+
+/* print the report page cleanly ("Export report") */
+@media print {
+  [data-print-hide] { display: none !important; }
+  body { background: #fff; color: #000; }
+}
