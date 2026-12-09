@@ -1116,8 +1116,18 @@ function vttToText(vtt) {
 }
 async function readTikTok(url) {
 	let best = null;
-	for (let attempt = 0; attempt < 3; attempt++) {
-		const v = await readPage(url);
+	const id = url.match(/\/video\/(\d{8,})/)?.[1];
+	const urls = id ? [
+		`https://www.tiktok.com/@_/video/${id}`,
+		url,
+		`https://www.tiktok.com/@_/video/${id}?lang=en`
+	] : [
+		url,
+		url,
+		url
+	];
+	for (let attempt = 0; attempt < urls.length; attempt++) {
+		const v = await readPage(urls[attempt]);
 		if (v && (v.transcript || !v.hasCaptions)) return v;
 		best = v ?? best;
 	}
@@ -1125,8 +1135,10 @@ async function readTikTok(url) {
 }
 async function readPage(url) {
 	try {
-		const m = (await (await get(url)).text()).match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
+		const html = await (await get(url)).text();
+		const m = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
 		const it = m && JSON.parse(m[1])?.__DEFAULT_SCOPE__?.["webapp.video-detail"]?.itemInfo?.itemStruct;
+		if (!it?.id) console.warn("[tiktok] no video data in page", url, html.length);
 		if (it?.id) {
 			const caps = [...it.video?.claInfo?.captionInfos ?? [], ...(it.video?.subtitleInfos ?? []).map((s) => ({
 				url: s.Url,
@@ -1136,7 +1148,9 @@ async function readPage(url) {
 			let transcript = null;
 			if (pick && okHost(new URL(pick.url).hostname)) for (let i = 0; i < 2 && !transcript; i++) try {
 				transcript = vttToText(await (await get(pick.url)).text()).slice(0, 8e3) || null;
-			} catch {}
+			} catch (e) {
+				console.warn("[tiktok] captions failed", e?.message);
+			}
 			return {
 				caption: it.desc ? String(it.desc).slice(0, 2e3) : null,
 				creator: it.author?.uniqueId ? "@" + it.author.uniqueId : null,
@@ -1154,7 +1168,9 @@ async function readPage(url) {
 				hashtags: (String(it.desc ?? "").match(/#[\p{L}\p{N}_]+/gu) ?? []).slice(0, 15)
 			};
 		}
-	} catch {}
+	} catch (e) {
+		console.warn("[tiktok] page fetch failed", url, e?.message);
+	}
 	return null;
 }
 async function fallback(url) {

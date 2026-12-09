@@ -27,8 +27,11 @@ export type TikTokVideo = { caption: string | null; creator: string | null; tran
 export async function readTikTok(url: string): Promise<TikTokVideo | null> {
   // TikTok sometimes answers with a bot-check page or times out, so try the page a few times before falling back
   let best: TikTokVideo | null = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const v = await readPage(url);
+  const id = url.match(/\/video\/(\d{8,})/)?.[1];
+  // try the clean link first, then the original (short links have no id until TikTok redirects them)
+  const urls = id ? [`https://www.tiktok.com/@_/video/${id}`, url, `https://www.tiktok.com/@_/video/${id}?lang=en`] : [url, url, url];
+  for (let attempt = 0; attempt < urls.length; attempt++) {
+    const v = await readPage(urls[attempt]);
     if (v && (v.transcript || !v.hasCaptions)) return v; // done, or the video simply has no captions
     best = v ?? best;
   }
@@ -41,11 +44,12 @@ async function readPage(url: string): Promise<TikTokVideo | null> {
     const html = await (await get(url)).text();
     const m = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
     const it = m && JSON.parse(m[1])?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct;
+    if (!it?.id) console.warn('[tiktok] no video data in page', url, html.length);
     if (it?.id) {
       const caps: any[] = [...(it.video?.claInfo?.captionInfos ?? []), ...(it.video?.subtitleInfos ?? []).map((s: any) => ({ url: s.Url, language: s.LanguageCodeName }))].filter(c => c?.url);
       const pick = caps.find(c => /^(lit|lt)/i.test(c.language)) ?? caps.find(c => /^en/i.test(c.language)) ?? caps[0];
       let transcript: string | null = null;
-      if (pick && okHost(new URL(pick.url).hostname)) for (let i = 0; i < 2 && !transcript; i++) { try { transcript = vttToText(await (await get(pick.url)).text()).slice(0, 8000) || null; } catch { /* retry once */ } }
+      if (pick && okHost(new URL(pick.url).hostname)) for (let i = 0; i < 2 && !transcript; i++) { try { transcript = vttToText(await (await get(pick.url)).text()).slice(0, 8000) || null; } catch (e: any) { console.warn('[tiktok] captions failed', e?.message); } }
       return {
         caption: it.desc ? String(it.desc).slice(0, 2000) : null, creator: it.author?.uniqueId ? '@' + it.author.uniqueId : null, transcript, transcriptLang: transcript ? pick.language : null,
         durationSec: it.video?.duration ?? null, cover: it.video?.cover ?? null, hasCaptions: !!pick,
@@ -53,7 +57,7 @@ async function readPage(url: string): Promise<TikTokVideo | null> {
         hashtags: (String(it.desc ?? '').match(/#[\p{L}\p{N}_]+/gu) ?? []).slice(0, 15),
       };
     }
-  } catch { /* fall through */ }
+  } catch (e: any) { console.warn('[tiktok] page fetch failed', url, e?.message); }
   return null;
 }
 
