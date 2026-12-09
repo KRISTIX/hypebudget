@@ -53,7 +53,7 @@ export function detectAssets(text: string): string[] {
     if (!GENERIC_TAGS.test(m[1])) out.add(m[1][0].toUpperCase() + m[1].slice(1));
   return [...out].slice(0, 4);
 }
-const GENERIC_TAGS = /^(fyp|foryou|foryoupage|viral|trending|xyzbca|stock|stocks|stockmarket|investing|investment|investor|invest|finance|money|crypto|trading|trader|daytrading|wallstreet|wealth|rich|financialfreedom|personalfinance|ad|sponsored|nfa|tech|ai|news|economy|market|markets|options|bullish|bearish|fy|parati|edutok|learnontiktok|moneytok|fintok|stocktok)$/i;
+const GENERIC_TAGS = /stock|invest|financ|money|market|crypto|trad|wealth|rich|fyp|foryou|viral|trend|tok$|^(ad|nfa|tech|ai|news|economy|options|bullish|bearish|parati|xyzbca|learn\w*)$/i;
 
 export function preliminary(text: string) {
   const sentences = splitSentences(text);
