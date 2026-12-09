@@ -1115,6 +1115,15 @@ function vttToText(vtt) {
 	return out.join(" ").replace(/\s+/g, " ").trim();
 }
 async function readTikTok(url) {
+	let best = null;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const v = await readPage(url);
+		if (v && (v.transcript || !v.hasCaptions)) return v;
+		best = v ?? best;
+	}
+	return best ?? fallback(url);
+}
+async function readPage(url) {
 	try {
 		const m = (await (await get(url)).text()).match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/);
 		const it = m && JSON.parse(m[1])?.__DEFAULT_SCOPE__?.["webapp.video-detail"]?.itemInfo?.itemStruct;
@@ -1125,7 +1134,7 @@ async function readTikTok(url) {
 			}))].filter((c) => c?.url);
 			const pick = caps.find((c) => /^(lit|lt)/i.test(c.language)) ?? caps.find((c) => /^en/i.test(c.language)) ?? caps[0];
 			let transcript = null;
-			if (pick && okHost(new URL(pick.url).hostname)) try {
+			if (pick && okHost(new URL(pick.url).hostname)) for (let i = 0; i < 2 && !transcript; i++) try {
 				transcript = vttToText(await (await get(pick.url)).text()).slice(0, 8e3) || null;
 			} catch {}
 			return {
@@ -1135,6 +1144,7 @@ async function readTikTok(url) {
 				transcriptLang: transcript ? pick.language : null,
 				durationSec: it.video?.duration ?? null,
 				cover: it.video?.cover ?? null,
+				hasCaptions: !!pick,
 				stats: it.stats ? {
 					plays: Number(it.stats.playCount) || 0,
 					likes: Number(it.stats.diggCount) || 0,
@@ -1145,6 +1155,9 @@ async function readTikTok(url) {
 			};
 		}
 	} catch {}
+	return null;
+}
+async function fallback(url) {
 	try {
 		const o = await (await get(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`, 5e3)).json();
 		if (o?.title || o?.author_name) return {

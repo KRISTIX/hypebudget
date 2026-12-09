@@ -22,9 +22,20 @@ export function vttToText(vtt: string) {
   return out.join(' ').replace(/\s+/g, ' ').trim();
 }
 
-export type TikTokVideo = { caption: string | null; creator: string | null; transcript: string | null; transcriptLang: string | null; durationSec: number | null; stats: any; hashtags: string[]; cover: string | null };
+export type TikTokVideo = { caption: string | null; creator: string | null; transcript: string | null; transcriptLang: string | null; durationSec: number | null; stats: any; hashtags: string[]; cover: string | null; hasCaptions?: boolean };
 
 export async function readTikTok(url: string): Promise<TikTokVideo | null> {
+  // TikTok sometimes answers with a bot-check page or times out, so try the page a few times before falling back
+  let best: TikTokVideo | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const v = await readPage(url);
+    if (v && (v.transcript || !v.hasCaptions)) return v; // done, or the video simply has no captions
+    best = v ?? best;
+  }
+  return best ?? fallback(url);
+}
+
+async function readPage(url: string): Promise<TikTokVideo | null> {
   // 1) the video page itself (also resolves vm.tiktok.com short links)
   try {
     const html = await (await get(url)).text();
@@ -34,15 +45,19 @@ export async function readTikTok(url: string): Promise<TikTokVideo | null> {
       const caps: any[] = [...(it.video?.claInfo?.captionInfos ?? []), ...(it.video?.subtitleInfos ?? []).map((s: any) => ({ url: s.Url, language: s.LanguageCodeName }))].filter(c => c?.url);
       const pick = caps.find(c => /^(lit|lt)/i.test(c.language)) ?? caps.find(c => /^en/i.test(c.language)) ?? caps[0];
       let transcript: string | null = null;
-      if (pick && okHost(new URL(pick.url).hostname)) { try { transcript = vttToText(await (await get(pick.url)).text()).slice(0, 8000) || null; } catch { /* captions optional */ } }
+      if (pick && okHost(new URL(pick.url).hostname)) for (let i = 0; i < 2 && !transcript; i++) { try { transcript = vttToText(await (await get(pick.url)).text()).slice(0, 8000) || null; } catch { /* retry once */ } }
       return {
         caption: it.desc ? String(it.desc).slice(0, 2000) : null, creator: it.author?.uniqueId ? '@' + it.author.uniqueId : null, transcript, transcriptLang: transcript ? pick.language : null,
-        durationSec: it.video?.duration ?? null, cover: it.video?.cover ?? null,
+        durationSec: it.video?.duration ?? null, cover: it.video?.cover ?? null, hasCaptions: !!pick,
         stats: it.stats ? { plays: Number(it.stats.playCount) || 0, likes: Number(it.stats.diggCount) || 0, comments: Number(it.stats.commentCount) || 0, shares: Number(it.stats.shareCount) || 0 } : null,
         hashtags: (String(it.desc ?? '').match(/#[\p{L}\p{N}_]+/gu) ?? []).slice(0, 15),
       };
     }
   } catch { /* fall through */ }
+  return null;
+}
+
+async function fallback(url: string): Promise<TikTokVideo | null> {
   // 2) official oEmbed: caption + creator only
   try {
     const o: any = await (await get(`https://www.tiktok.com/oembed?url=${encodeURIComponent(url)}`, 5000)).json();
