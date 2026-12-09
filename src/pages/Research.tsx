@@ -100,11 +100,11 @@ export function SubmissionPage() {
   const { data: s, error, reload, setData } = useApi(`/submissions/${id}`);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<any>(null);
   const [asset, setAsset] = useState({ assetName: '', assetType: 'stock', ticker: '' });
+  const [retrying, setRetrying] = useState(false);
   useEffect(() => { if (s?.preliminary) setAsset(a => ({ ...a, assetName: a.assetName || s.preliminary.candidates?.[0] || '', assetType: s.preliminary.assetType || 'stock' })); }, [s?.preliminary]);
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!s) return <PageSkeleton />;
   const p = s.preliminary;
-  const [retrying, setRetrying] = useState(false);
   const retry = async () => { setRetrying(true); setErr(null); try { setData(await post(`/submissions/${id}/refetch`)); } catch (e) { setErr(e); } finally { setRetrying(false); } };
   const addText = async () => { setBusy(true); setErr(null); try { setData(await post(`/submissions/${id}/transcript`, { text })); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const confirm = async () => { setBusy(true); setErr(null); try { const r = await post(`/submissions/${id}/confirm`, asset); nav(`/app/cases/${r.caseId}/research`); } catch (e) { setErr(e); setBusy(false); } };

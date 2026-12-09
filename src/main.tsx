@@ -1,4 +1,4 @@
-import { StrictMode, lazy, Suspense } from 'react';
+import { StrictMode, lazy, Suspense, Component, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import './index.css';
@@ -40,8 +40,23 @@ const Help = lazy(() => import('./pages/Help.tsx'));
 
 const wait = (el: React.ReactNode) => <Suspense fallback={<PageSkeleton />}>{el}</Suspense>;
 
+// Shows a readable message instead of a blank screen if a page crashes.
+class Boundary extends Component<{ children: ReactNode }, { err: Error | null }> {
+  state = { err: null as Error | null };
+  static getDerivedStateFromError(err: Error) { return { err }; }
+  render() {
+    if (!this.state.err) return this.props.children;
+    return <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, color: '#E8ECF3', background: '#0A0C10', fontFamily: 'Inter, sans-serif' }}>
+      <div style={{ maxWidth: 420, textAlign: 'center' }}><h1 style={{ fontSize: 20, fontWeight: 700 }}>Something went wrong on this page</h1>
+        <p style={{ opacity: 0.7, margin: '12px 0 20px' }}>Your credits and data are safe. Reload the page, or go back to the dashboard.</p>
+        <button onClick={() => location.reload()} style={{ background: '#B9F568', color: '#0B1405', padding: '10px 18px', borderRadius: 12, fontWeight: 600, marginRight: 8 }}>Reload</button>
+        <a href="/app" style={{ color: '#38D9C5' }}>Dashboard</a></div></div>;
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <Boundary>
     <AppProvider>
       <BrowserRouter>
         <Routes>
@@ -83,5 +98,6 @@ createRoot(document.getElementById('root')!).render(
         </Routes>
       </BrowserRouter>
     </AppProvider>
+    </Boundary>
   </StrictMode>,
 );
