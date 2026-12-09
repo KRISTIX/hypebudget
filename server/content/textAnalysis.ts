@@ -48,8 +48,12 @@ export function detectAssets(text: string): string[] {
   for (const m of text.matchAll(/\$([A-Z]{1,6})\b/g)) out.add(m[1]);
   for (const m of text.matchAll(/\b([A-Z][A-Za-z0-9]+(?:\s[A-Z][A-Za-z0-9]+)?)\s+(stock|shares|coin|token|ETF)\b/g)) out.add(m[1]);
   for (const m of text.matchAll(/\b(?:buy|about|in|on)\s+([A-Z][A-Za-z0-9]{2,})\b/g)) if (!/^(The|This|That|It|I|My|You)$/.test(m[1])) out.add(m[1]);
+  // Hashtags like #nvidia often name the asset when the speech never does. ponytail: stoplist of generic finance tags, grow it as needed.
+  for (const m of text.matchAll(/#([A-Za-z][A-Za-z0-9]{2,20})\b/g))
+    if (!GENERIC_TAGS.test(m[1])) out.add(m[1][0].toUpperCase() + m[1].slice(1));
   return [...out].slice(0, 4);
 }
+const GENERIC_TAGS = /^(fyp|foryou|foryoupage|viral|trending|xyzbca|stock|stocks|stockmarket|investing|investment|investor|invest|finance|money|crypto|trading|trader|daytrading|wallstreet|wealth|rich|financialfreedom|personalfinance|ad|sponsored|nfa|tech|ai|news|economy|market|markets|options|bullish|bearish|fy|parati|edutok|learnontiktok|moneytok|fintok|stocktok)$/i;
 
 export function preliminary(text: string) {
   const sentences = splitSentences(text);
