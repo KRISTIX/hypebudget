@@ -447,7 +447,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       // CSRF defense: state-changing calls must be JSON (cross-site forms can't send that without a CORS preflight) and same-origin
       if (!String(req.headers['content-type'] || '').includes('application/json')) throw new HttpError(415, 'Expected JSON');
       const origin = req.headers.origin;
-      if (origin && new URL(origin).host !== req.headers.host) throw new HttpError(403, 'Cross-site request blocked');
+      if (origin && new URL(origin).host !== String(req.headers['x-forwarded-host'] || req.headers.host).split(',')[0].trim()) throw new HttpError(403, 'Cross-site request blocked');
     }
     limit('api:' + req.socket.remoteAddress, 600, 60_000);
     const r = routes.find(x => x.method === method && x.rx.test(url.pathname));
@@ -475,7 +475,7 @@ if (DEV) {
 }
 const DIST = join(process.cwd(), 'dist');
 
-createServer(async (req, res) => {
+export async function handler(req: IncomingMessage, res: ServerResponse) {
   for (const [k, v] of Object.entries(SEC_HEADERS)) res.setHeader(k, v);
   const url = new URL(req.url || '/', 'http://localhost');
   if (url.pathname.startsWith('/api/')) return api(req, res, url);
@@ -486,6 +486,8 @@ createServer(async (req, res) => {
   if (!existsSync(file)) { res.writeHead(500, { 'Content-Type': 'text/plain' }); return res.end('App not built yet. Run: npm run build'); }
   res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': file.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
   res.end(readFileSync(file));
-}).listen(PORT, () => {
+}
+// ponytail: on Vercel the same handler runs as one serverless function; static files come from Vercel's CDN
+if (!process.env.VERCEL) createServer(handler).listen(PORT, () => {
   console.log(`HypeBudget running at http://localhost:${PORT}  (${DEV ? 'development' : 'production'} mode, AI ${aiEnabled() ? 'enabled' : 'off — rule-based fallback'})`);
 });

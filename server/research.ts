@@ -6,7 +6,7 @@ import { SAMPLES, novaModule, textClaimsModule, textInfluencerModule, biasModule
 import { preliminary } from './content/textAnalysis.ts';
 import { extractTextFromImage, aiEnabled } from './ai.ts';
 
-const STAGE_MS = Number(process.env.STAGE_MS ?? 650);
+const STAGE_MS = Number(process.env.STAGE_MS ?? (process.env.VERCEL ? 150 : 650));
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const costOf = (id: string) => one('SELECT credit_cost FROM analysis_definitions WHERE id = ? AND active = 1', id)?.credit_cost;
 

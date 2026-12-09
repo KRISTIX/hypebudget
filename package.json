@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.ts --dev",
-    "build": "vite build",
+    "build": "vite build && rolldown -c rolldown.config.mjs",
     "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.ts",
     "test": "node --disable-warning=ExperimentalWarning server/selftest.ts",
     "typecheck": "tsc --noEmit"

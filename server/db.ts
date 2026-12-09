@@ -3,11 +3,13 @@
 // The schema maps 1:1 to the spec's entities; moving to Postgres means porting this DDL.
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { ANALYSES, PRODUCTS } from './content/catalog.ts';
 
-const file = process.env.DB_FILE || 'data/hypebudget.db';
-if (file !== ':memory:') mkdirSync('data', { recursive: true });
+// ponytail: on Vercel only /tmp is writable, so data lives per server instance and resets on cold starts. Hosted DB if it must persist.
+const file = process.env.DB_FILE || (process.env.VERCEL ? '/tmp/hypebudget.db' : 'data/hypebudget.db');
+if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
 export const db = new DatabaseSync(file);
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
 
