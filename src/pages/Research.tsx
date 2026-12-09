@@ -104,6 +104,8 @@ export function SubmissionPage() {
   if (error) return <ErrorBox error={error} onRetry={reload} />;
   if (!s) return <PageSkeleton />;
   const p = s.preliminary;
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => { setRetrying(true); setErr(null); try { setData(await post(`/submissions/${id}/refetch`)); } catch (e) { setErr(e); } finally { setRetrying(false); } };
   const addText = async () => { setBusy(true); setErr(null); try { setData(await post(`/submissions/${id}/transcript`, { text })); } catch (e) { setErr(e); } finally { setBusy(false); } };
   const confirm = async () => { setBusy(true); setErr(null); try { const r = await post(`/submissions/${id}/confirm`, asset); nav(`/app/cases/${r.caseId}/research`); } catch (e) { setErr(e); setBusy(false); } };
   const status: Record<string, [string, string]> = {
@@ -128,6 +130,7 @@ export function SubmissionPage() {
           {s.isDemo && <DemoTag>Fictional demonstration TikTok</DemoTag>}
           {s.needsText && <div className="space-y-2">
             <p className="text-sm text-ink2">{s.type === 'url' ? 'We could not read what is said in this video (it may have no captions, or TikTok blocked the request).' : s.type === 'video' ? 'Video files are not transcribed in this build.' : 'We could not read text from this screenshot.'} Paste the transcript or type the main claim to continue.</p>
+            {s.type === 'url' && <Button variant="secondary" size="sm" onClick={retry} loading={retrying}>Try reading the video again</Button>}
             <textarea rows={4} value={text} onChange={e => setText(e.target.value)} className={inputCls} placeholder="What does the creator say?" aria-label="Transcript" />
             <Button onClick={addText} loading={busy} disabled={text.trim().length < 15}>Run the free check</Button>
             <ErrorBox error={err} />

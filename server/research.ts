@@ -75,6 +75,19 @@ export function addTranscript(user: any, id: string, text: string) {
   return submissionView(user, id);
 }
 
+/** Retry reading a TikTok link that failed the first time (TikTok sometimes blocks a request). */
+export async function refetchSubmission(user: any, id: string) {
+  const s = one('SELECT * FROM tiktok_submissions WHERE id = ? AND user_id = ?', id, user.id);
+  if (!s) throw new HttpError(404, 'Submission not found');
+  if (s.source_type !== 'url' || !s.source_url || s.preliminary) return submissionView(user, id);
+  const v = await readTikTok(s.source_url);
+  const text = [v?.transcript, v?.caption].filter(Boolean).join('\n');
+  run(`UPDATE tiktok_submissions SET caption = ?, creator_name = ?, extracted_transcript = ?, content_access_status = ?, preliminary = ?, video_meta = ? WHERE id = ?`,
+    v?.caption ?? null, v?.creator ?? null, v?.transcript ?? null, v?.transcript ? 'transcript_retrieved' : v?.caption ? 'caption_retrieved' : 'unavailable',
+    text.length > 20 ? JSON.stringify(preliminary(text)) : null, v ? JSON.stringify({ stats: v.stats, durationSec: v.durationSec, hashtags: v.hashtags, transcriptLang: v.transcriptLang, cover: v.cover }) : null, id);
+  return submissionView(user, id);
+}
+
 export function submissionView(user: any, id: string) {
   const s = one('SELECT * FROM tiktok_submissions WHERE id = ? AND user_id = ?', id, user.id);
   if (!s) throw new HttpError(404, 'Submission not found');

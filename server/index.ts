@@ -7,7 +7,7 @@ import { join, extname, normalize } from 'node:path';
 import { db, one, all, run, uid, iso, tx, nowFor, flag, notify, J } from './db.ts';
 import { HttpError, createWallet, walletView, syncAccount, transactions, productList, createCheckout, confirmCheckout, handleProviderEvent,
   setCancel, billingView, upgradeQuote, renewSubscription, activeSub } from './credits.ts';
-import { createSubmission, addTranscript, submissionView, confirmAsset, caseView, loadCase, priceSelection, startResearch, jobView, reportView, listCases } from './research.ts';
+import { createSubmission, addTranscript, refetchSubmission, submissionView, confirmAsset, caseView, loadCase, priceSelection, startResearch, jobView, reportView, listCases } from './research.ts';
 import { createCaseCheck, createDiagnostic, checkView, answerCheck, completeCheck, checkResults, profileView, planView, generatePlan, lessonView, lessonAccess,
   startLesson, lessonStep, lessonAnswer, completeLesson, coach, challengeView, submitChallenge } from './learning.ts';
 import * as G from './groups.ts';
@@ -304,6 +304,7 @@ route('POST', '/api/subscription/resume', ({ user }) => { setCancel(user, false)
 // research
 route('POST', '/api/submissions', ({ user, req, body }) => { limit('sub:' + user.id, 30, 60 * 60_000); return createSubmission(user, body); });
 route('GET', '/api/submissions/:id', ({ user, params }) => submissionView(user, params.id));
+route('POST', '/api/submissions/:id/refetch', async ({ user, params }) => { limit('refetch:' + user.id, 10, 60_000); return refetchSubmission(user, params.id); });
 route('POST', '/api/submissions/:id/transcript', ({ user, params, body }) => addTranscript(user, params.id, body.text));
 route('POST', '/api/submissions/:id/confirm', ({ user, params, body }) => confirmAsset(user, params.id, body));
 route('GET', '/api/cases', ({ user }) => listCases(user));

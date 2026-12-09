@@ -36736,6 +36736,22 @@ function addTranscript(user, id, text) {
 	run(`UPDATE tiktok_submissions SET submitted_transcript = ?, preliminary = ?, content_access_status = CASE WHEN content_access_status = 'unavailable' THEN 'user_provided' ELSE content_access_status END WHERE id = ?`, text, JSON.stringify(preliminary(text)), id);
 	return submissionView(user, id);
 }
+/** Retry reading a TikTok link that failed the first time (TikTok sometimes blocks a request). */
+async function refetchSubmission(user, id) {
+	const s = one("SELECT * FROM tiktok_submissions WHERE id = ? AND user_id = ?", id, user.id);
+	if (!s) throw new HttpError(404, "Submission not found");
+	if (s.source_type !== "url" || !s.source_url || s.preliminary) return submissionView(user, id);
+	const v = await readTikTok(s.source_url);
+	const text = [v?.transcript, v?.caption].filter(Boolean).join("\n");
+	run(`UPDATE tiktok_submissions SET caption = ?, creator_name = ?, extracted_transcript = ?, content_access_status = ?, preliminary = ?, video_meta = ? WHERE id = ?`, v?.caption ?? null, v?.creator ?? null, v?.transcript ?? null, v?.transcript ? "transcript_retrieved" : v?.caption ? "caption_retrieved" : "unavailable", text.length > 20 ? JSON.stringify(preliminary(text)) : null, v ? JSON.stringify({
+		stats: v.stats,
+		durationSec: v.durationSec,
+		hashtags: v.hashtags,
+		transcriptLang: v.transcriptLang,
+		cover: v.cover
+	}) : null, id);
+	return submissionView(user, id);
+}
 function submissionView(user, id) {
 	const s = one("SELECT * FROM tiktok_submissions WHERE id = ? AND user_id = ?", id, user.id);
 	if (!s) throw new HttpError(404, "Submission not found");
@@ -40611,6 +40627,10 @@ route("POST", "/api/submissions", ({ user, req, body }) => {
 	return createSubmission(user, body);
 });
 route("GET", "/api/submissions/:id", ({ user, params }) => submissionView(user, params.id));
+route("POST", "/api/submissions/:id/refetch", async ({ user, params }) => {
+	limit("refetch:" + user.id, 10, 6e4);
+	return refetchSubmission(user, params.id);
+});
 route("POST", "/api/submissions/:id/transcript", ({ user, params, body }) => addTranscript(user, params.id, body.text));
 route("POST", "/api/submissions/:id/confirm", ({ user, params, body }) => confirmAsset(user, params.id, body));
 route("GET", "/api/cases", ({ user }) => listCases(user));
